@@ -26,7 +26,7 @@ import { assetSymbol, emphasizeAddress, formatCountdown, formatDuration, sanitiz
 import { renderQr } from "../render/qr.js";
 import { amountOrPrompt, guardCancel, loadAssetsWithSpinner, resolveAssetOrPrompt } from "./shared.js";
 import { enrichNoRoute } from "../core/alternatives.js";
-import { renderSwapTimeline, stateSteps, finalStateBlock } from "./status-render.js";
+import { renderSwapTimeline, stateSteps, finalStateBlock, furthestProven } from "./status-render.js";
 import { persistedState, unverifiedSuccess } from "./status.js";
 import type { LeoKitApi } from "../core/api.js";
 import type { AssetToken, ReceiptV1, RouteOffer } from "../core/types.js";
@@ -450,6 +450,7 @@ async function runSignerLane(d: SignerLaneDeps): Promise<void> {
     process.exit(130);
   };
   process.on("SIGINT", onSigint);
+  let signerLastProven: import("../core/types.js").SwapState | undefined;
   const final = await pollStatus(d.api, {
     quoteId: d.quoteId,
     signal: abort.signal,
@@ -462,7 +463,8 @@ async function runSignerLane(d: SignerLaneDeps): Promise<void> {
         last_error: status.error,
         tx_hashes: { source: sourceTx, destination: status.destTxHash, refund: status.refundTxHash }
       });
-      process.stdout.write(renderSwapTimeline(stateSteps(status.state, { unverified: unverifiedSuccess(status) })) + "\n");
+      signerLastProven = furthestProven(signerLastProven, status.state);
+      process.stdout.write(renderSwapTimeline(stateSteps(status.state, { unverified: unverifiedSuccess(status), lastProven: signerLastProven })) + "\n");
     }
   });
   process.removeListener("SIGINT", onSigint);
@@ -1090,6 +1092,7 @@ export default defineCommand({
       let watchHeight = 0;
       let watchState: import("../core/types.js").SwapState = "pending";
       let watchUnverified = false;
+      let watchLastProven: import("../core/types.js").SwapState | undefined;
       const paintWatch = (): void => {
         if (!process.stdout.isTTY) return;
         const lines: string[] = [];
@@ -1102,7 +1105,7 @@ export default defineCommand({
           );
           lines.push("");
         }
-        lines.push(renderSwapTimeline(stateSteps(watchState, { unverified: watchUnverified })));
+        lines.push(renderSwapTimeline(stateSteps(watchState, { unverified: watchUnverified, lastProven: watchLastProven })));
         const block = lines.join("\n");
         if (watchHeight > 0) process.stdout.write(`\x1b[${watchHeight}A\x1b[0J`);
         process.stdout.write(block + "\n");
@@ -1137,8 +1140,9 @@ export default defineCommand({
           });
           watchState = status.state;
           watchUnverified = unverifiedSuccess(status);
+          watchLastProven = furthestProven(watchLastProven, status.state);
           if (process.stdout.isTTY) paintWatch();
-          else process.stdout.write(renderSwapTimeline(stateSteps(status.state, { unverified: watchUnverified })) + "\n");
+          else process.stdout.write(renderSwapTimeline(stateSteps(status.state, { unverified: watchUnverified, lastProven: watchLastProven })) + "\n");
         }
       });
       if (ticker) clearInterval(ticker);

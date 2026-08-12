@@ -100,6 +100,29 @@ describe("unverified success", () => {
     expect(steps.every((s) => s.state !== "done")).toBe(true);
   });
 
+  // A user who just PAID must never read "Waiting for your deposit" while the
+  // backend claims the swap is complete — that renders as a frozen tracker.
+  // The claim belongs at the END of the timeline, explicitly unverified.
+  it("carries the claim as the active final step, never an active first step", () => {
+    const steps = stateSteps("success", { unverified: true });
+    const active = steps.filter((s) => s.state === "active");
+    expect(active).toHaveLength(1);
+    expect(active[0]!.label).toContain("not yet verified");
+    expect(steps[steps.length - 1]!.state).toBe("active");
+    // the first step may keep its name, but must never be the ACTIVE step —
+    // that is what rendered a completed swap as a frozen "waiting" tracker
+    expect(steps[0]!.state).toBe("todo");
+  });
+
+  it("keeps the progress this process actually observed", () => {
+    const steps = stateSteps("success", { unverified: true, lastProven: "sending" });
+    expect(steps[0]!.state).toBe("done"); // deposit received — we watched it happen
+    expect(steps[3]!.state).toBe("done"); // delivery started — we watched it happen
+    const last = steps[steps.length - 1]!;
+    expect(last.state).toBe("active");
+    expect(last.label).toContain("not yet verified");
+  });
+
   it("leaves the corroborated success path byte-identical", () => {
     const text = stripAnsi(finalStateBlock(status({ state: "success", outAmount: "55100.12", destTxHash: "0xabc", implausible: [] }), "os_x", "USDC"));
     expect(text).toContain("Swap complete.");

@@ -5,14 +5,38 @@ import { sanitize } from "../render/money.js";
 
 const ORDER = ["pending", "confirming", "swapping", "sending", "success"] as const;
 
+const PROVABLE: ReadonlySet<SwapState> = new Set(["confirming", "swapping", "sending"]);
+const PROVEN_RANK: Partial<Record<SwapState, number>> = { confirming: 1, swapping: 2, sending: 3 };
+
+// Remember the furthest in-flight state a watcher actually observed, so an
+// unverified terminal claim can still render the progress that was real.
+export function furthestProven(prev: SwapState | undefined, next: SwapState): SwapState | undefined {
+  const rank = PROVEN_RANK[next];
+  if (rank === undefined) return prev;
+  if (!prev || rank > (PROVEN_RANK[prev] ?? 0)) return next;
+  return prev;
+}
+
 export function stateSteps(
   state: SwapState,
-  opts: { unverified?: boolean } = {}
+  opts: { unverified?: boolean; lastProven?: SwapState } = {}
 ): Array<{ label: string; state: TimelineState }> {
-  // An unverified "success" proves nothing about the intermediate steps —
-  // inferring them from a final state we do not trust would paint progress
-  // that may never have happened. Show only what is actually known.
-  if (opts.unverified && state === "success") return stateSteps("pending");
+  // An unverified "success" proves nothing beyond what this process actually
+  // observed. Inferring the middle steps from a final state we do not trust
+  // would paint progress that may never have happened — but rendering
+  // "Waiting for your deposit" over a claimed-complete swap reads as a frozen
+  // tracker to someone who just paid. So: steps we watched happen stay done,
+  // everything else stays todo, and the claim itself is the still-active
+  // final step, named for what it is.
+  if (opts.unverified && state === "success") {
+    const proven = opts.lastProven && PROVABLE.has(opts.lastProven)
+      ? stateSteps(opts.lastProven).map((s) => ({ ...s, state: s.state === "active" ? ("done" as TimelineState) : s.state }))
+      : stateSteps("pending").map((s) => ({ ...s, state: "todo" as TimelineState }));
+    const claim = proven[proven.length - 1]!;
+    claim.label = "Complete — reported, not yet verified";
+    claim.state = "active";
+    return proven;
+  }
   const labels: Record<(typeof ORDER)[number], string> = {
     // "pending" is what the backend reports BOTH before and after payment, and
     // it is also the value the watch view is seeded with the moment a deposit

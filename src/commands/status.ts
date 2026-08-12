@@ -10,7 +10,7 @@ import { emitData, failWith, resolveOutput } from "../render/output.js";
 import { header, keyValueRows } from "../render/components.js";
 import { accent, bold, dim } from "../render/theme.js";
 import { formatCountdown, sanitize, assetSymbol } from "../render/money.js";
-import { finalStateBlock, renderSwapTimeline, stateSteps } from "./status-render.js";
+import { finalStateBlock, furthestProven, renderSwapTimeline, stateSteps } from "./status-render.js";
 import type { ReceiptV1 } from "../core/types.js";
 
 function looksLikeQuoteId(id: string): boolean {
@@ -200,12 +200,20 @@ export default defineCommand({
         });
       }
 
+      // Progress persisted before a claim went unverified is still proven —
+      // a prior watch wrote it to the receipt as it actually happened.
+      let lastProven = furthestProven(
+        undefined,
+        (receipt?.last_state ?? "pending") as import("../core/types.js").SwapState
+      );
+      lastProven = furthestProven(lastProven, status.state);
+
       if (!args.watch || ["success", "failed", "refunded"].includes(status.state)) {
         if (ctx.mode === "json") {
           emitData(ctx, statusToJson(receipt, status), { apiUrl, warnings: statusWarnings(status) });
           return;
         }
-        process.stdout.write(renderSwapTimeline(stateSteps(status.state, { unverified: unverifiedSuccess(status) })) + "\n\n");
+        process.stdout.write(renderSwapTimeline(stateSteps(status.state, { unverified: unverifiedSuccess(status), lastProven })) + "\n\n");
         process.stdout.write(finalStateBlock(status, receipt?.receipt_id ?? quoteId, receipt ? assetSymbol(receipt.to_asset) : "", receipt?.refund_address) + "\n");
         if (ctx.mode === "human") {
           const { maybeAskPulse } = await import("./shared.js");
@@ -245,7 +253,8 @@ export default defineCommand({
             process.stderr.write(JSON.stringify({ state: persistedState(s) }) + "\n");
             return;
           }
-          const block = renderSwapTimeline(stateSteps(s.state, { unverified: unverifiedSuccess(s) }));
+          lastProven = furthestProven(lastProven, s.state);
+          const block = renderSwapTimeline(stateSteps(s.state, { unverified: unverifiedSuccess(s), lastProven }));
           if (process.stdout.isTTY && timelineHeight > 0) {
             process.stdout.write(`\x1b[${timelineHeight}A\x1b[0J`);
           }

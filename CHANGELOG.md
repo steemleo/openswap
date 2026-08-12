@@ -8,6 +8,13 @@ minor versions may include breaking changes.
 ## [Unreleased]
 
 ### Fixed
+- **An unverified success no longer renders as a frozen tracker.** When a
+  reported completion fails corroboration, the timeline used to fall back to
+  the waiting view — someone who had just paid saw "Waiting for your deposit"
+  over a swap the backend called complete. The claim now sits at the end of
+  the timeline as an explicitly active step ("Complete — reported, not yet
+  verified"), and any progress this process actually observed keeps its
+  checkmarks.
 - **A swap status the CLI cannot corroborate is no longer presented as a
   completed swap.** This CLI moves other people's money, so a reported
   "success" is now validated against the swap's own receipt before it is
