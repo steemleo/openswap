@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this
 project adheres to [Semantic Versioning](https://semver.org/). While on 0.x,
 minor versions may include breaking changes.
 
-## [Unreleased]
+## [0.2.0] - 2026-08-15
 
 ### Fixed
 - **An unverified success no longer renders as a frozen tracker.** When a
